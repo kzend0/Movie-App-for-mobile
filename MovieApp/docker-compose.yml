@@ -1,0 +1,38 @@
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: expo_ios
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d expo_ios"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: expo_ios
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      MEDIA_ROOT: /media
+    ports:
+      - "8000:8000"          # сайт будет обращаться на http://<host>:8000
+    volumes:
+      # ваши видео с хоста (Windows-папка) монтируются в /media
+      - ./videos:/media:ro
+
+volumes:
+  pgdata:
