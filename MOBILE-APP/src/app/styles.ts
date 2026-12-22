@@ -1,4 +1,4 @@
-// src/app/styles.ts
+// src/app/style.ts
 import { StyleSheet } from 'react-native';
 
 import { COLORS } from '../themes/colors';
@@ -7,12 +7,21 @@ export const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
+    // обрезает фоновые блобы, которые вылезают за пределы контейнера
+    // (иначе они растягивают скролл и создают белый прямоугольник снизу)
+    overflow: 'hidden',
   },
   header: {
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 4,
   },
+
+  titleRow: {
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+
   headerTitle: {
     fontSize: 32,
     fontWeight: '800',

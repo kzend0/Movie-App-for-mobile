@@ -11,6 +11,8 @@ import type { Movie } from '../types/movie';
 
 // hex8 — работает и в LinearGradient, и на web
 const GRADIENT_COLORS: [string, string] = ['#ffffff10', '#ffffff00'];
+// градиент самой кнопки
+const BUTTON_GRADIENT: [string, string] = ['#ff7a4d', '#e85a2a'];
 
 type Props = {
   movie: Movie;
@@ -23,6 +25,13 @@ export default function MovieCard({ movie, index, onPress }: Props) {
   const slide = useRef(new Animated.Value(24)).current;
   const scale = useRef(new Animated.Value(1)).current;
 
+  // пульсация свечения кнопки
+  const glowPulse = useRef(new Animated.Value(0)).current;
+
+  // пульсация свечения заголовка
+  const titleGlow = useRef(new Animated.Value(0)).current;
+
+  // entrance каскадом
   useEffect(() => {
     const delay = Math.min(index, 8) * 70;
     Animated.parallel([
@@ -41,6 +50,42 @@ export default function MovieCard({ movie, index, onPress }: Props) {
     ]).start();
   }, []);
 
+  // «дыхание» свечения кнопки
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowPulse, {
+          toValue: 1,
+          duration: 1300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(glowPulse, {
+          toValue: 0,
+          duration: 1300,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
+  // «дыхание» свечения заголовка (только opacity, без масштаба)
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(titleGlow, {
+          toValue: 1,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(titleGlow, {
+          toValue: 0,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
   const handlePressIn = () => {
     Animated.spring(scale, {
       toValue: 0.975,
@@ -56,6 +101,16 @@ export default function MovieCard({ movie, index, onPress }: Props) {
       speed: 40,
     }).start();
   };
+
+  const haloOpacity = glowPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.28, 0.75],
+  });
+
+  const titleGlowOpacity = titleGlow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 0.9],
+  });
 
   return (
     <Animated.View
@@ -76,7 +131,7 @@ export default function MovieCard({ movie, index, onPress }: Props) {
         {/* Стекло */}
         <BlurView intensity={28} tint="dark" style={ABSOLUTE_FILL} />
 
-        {/* Тонировка под стеклом */}
+        {/* Тонировка */}
         <View style={styles.tint} />
 
         {/* Верхний блик */}
@@ -103,15 +158,46 @@ export default function MovieCard({ movie, index, onPress }: Props) {
             </View>
           </View>
 
-          <Text style={styles.title} numberOfLines={1}>
-            {movie.title}
-          </Text>
+          {/* === ЗАГОЛОВОК с «дыханием» свечения === */}
+          <View style={styles.titleWrap}>
+            {/* базовый слой */}
+            <Text numberOfLines={1} style={styles.title}>
+              {movie.title}
+            </Text>
+
+            {/* слой-свечение (та же надпись + оранжевая тень) */}
+            <Animated.Text
+              pointerEvents="none"
+              numberOfLines={1}
+              style={[
+                styles.title,
+                styles.titleGlowLayer,
+                { opacity: titleGlowOpacity },
+              ]}
+            >
+              {movie.title}
+            </Animated.Text>
+          </View>
 
           <Text style={styles.meta}>{movie.year}</Text>
 
-          <View style={styles.watchButton}>
-            <Text style={styles.watchIcon}>▶</Text>
-            <Text style={styles.watchText}>Смотреть</Text>
+          {/* === СВЕТЯЩАЯСЯ КНОПКА === */}
+          <View style={styles.watchButtonWrap}>
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.watchGlowHalo, { opacity: haloOpacity }]}
+            />
+
+            <View style={styles.watchButton}>
+              <LinearGradient
+                colors={BUTTON_GRADIENT}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={ABSOLUTE_FILL}
+              />
+              <Text style={styles.watchIcon}>▶</Text>
+              <Text style={styles.watchText}>Смотреть</Text>
+            </View>
           </View>
         </View>
       </Pressable>
@@ -206,37 +292,84 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+
+  // === Заголовок ===
+  titleWrap: {
+    position: 'relative',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
   title: {
     color: COLORS.textPrimary,
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
+  titleGlowLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    color: COLORS.textPrimary,
+    textShadowColor: COLORS.accent,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 12,
+  },
+
   meta: {
     color: COLORS.textMuted,
     fontSize: 13,
     fontWeight: '500',
     marginTop: 6,
   },
+
+  // === Кнопка ===
+  watchButtonWrap: {
+    alignSelf: 'flex-start',
+    marginTop: 16,
+    position: 'relative',
+  },
+  watchGlowHalo: {
+    position: 'absolute',
+    top: -6,
+    left: -6,
+    right: -6,
+    bottom: -6,
+    borderRadius: 18,
+    backgroundColor: COLORS.accent,
+    shadowColor: COLORS.accent,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 1,
+    shadowRadius: 18,
+    elevation: 10,
+  },
   watchButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    marginTop: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: COLORS.accent,
+    overflow: 'hidden',
+    shadowColor: COLORS.accent,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.85,
+    shadowRadius: 12,
+    elevation: 8,
   },
   watchIcon: {
-    color: '#fff',
+    color: '#ffffff',
     fontSize: 11,
     marginRight: 8,
+    textShadowColor: 'rgba(255,255,255,0.6)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 4,
   },
   watchText: {
-    color: '#fff',
+    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0.3,
+    textShadowColor: 'rgba(0,0,0,0.25)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });

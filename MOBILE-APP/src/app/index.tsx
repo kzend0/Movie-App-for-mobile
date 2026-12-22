@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Easing,
   FlatList,
   Pressable,
   SafeAreaView,
@@ -83,7 +84,7 @@ export default function HomeScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Кинорейтинг</Text>
+        <SiteTitle />
         <View style={styles.headerSubRow}>
           <Animated.View style={[styles.liveDot, { opacity: dotPulse }]} />
           <Text style={styles.headerSubtitle}>Топ фильмов</Text>
@@ -94,8 +95,6 @@ export default function HomeScreen() {
       <View style={styles.searchContainer}>
         <View style={styles.searchGlass}>
           <BlurView intensity={30} tint="dark" style={ABSOLUTE_FILL} />
-
-          {/* Оверлей-рамка при фокусе (вместо интерполяции цвета) */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -108,7 +107,6 @@ export default function HomeScreen() {
               },
             ]}
           />
-
           <Text style={styles.searchIcon}>🔍</Text>
           <TextInput
             style={styles.searchInput}
@@ -177,6 +175,91 @@ export default function HomeScreen() {
         </Text>
       </View>
     </SafeAreaView>
+  );
+}
+
+/* ============================================================
+   Плавающее название: одна общая «часа» (clock) крутится 0→1,
+   каждая буква через cosine-интерполяцию получает свою фазу.
+   Зацикливание — рекурсивный timing с callback'ом (надёжнее
+   Animated.loop, который иногда «съедается» sequence).
+   ============================================================ */
+
+const WAVE_STEPS = 64;         // плотность точек косинуса (больше = глаже)
+const WAVE_AMPLITUDE = 5;      // ±5px
+const WAVE_CYCLE_MS = 3200;    // полный цикл вверх-вниз
+const WAVE_PHASE_MS = 160;     // сдвиг фазы между соседними буквами
+
+// inputRange — общий для всех букв: [0, 1/64, 2/64, ..., 1]
+const WAVE_INPUT = Array.from(
+  { length: WAVE_STEPS + 1 },
+  (_, i) => i / WAVE_STEPS
+);
+
+function SiteTitle() {
+  const letters = useMemo(() => 'Кинорейтинг'.split(''), []);
+  const clock = useRef(new Animated.Value(0)).current;
+
+  // Мемоизируем interpolate-ноды: не пересоздаём на каждый ре-рендер
+  const letterInterpolations = useMemo(
+    () =>
+      letters.map((_, i) => {
+        const phaseRad =
+          (i * WAVE_PHASE_MS / WAVE_CYCLE_MS) * 2 * Math.PI;
+        const outputRange = WAVE_INPUT.map(
+          (t) =>
+            WAVE_AMPLITUDE * Math.cos(t * 2 * Math.PI + phaseRad)
+        );
+        return clock.interpolate({
+          inputRange: WAVE_INPUT,
+          outputRange,
+        });
+      }),
+    [letters, clock]
+  );
+
+  // Рекурсивный цикл: timing(0→1) → callback → setValue(0) → timing → ...
+  useEffect(() => {
+    let isMounted = true;
+    let animation: Animated.CompositeAnimation | null = null;
+
+    const runCycle = () => {
+      if (!isMounted) return;
+      clock.setValue(0);
+      animation = Animated.timing(clock, {
+        toValue: 1,
+        duration: WAVE_CYCLE_MS,
+        easing: Easing.linear,        // линейно; всю синусоиду даёт косинус
+        useNativeDriver: true,
+      });
+      animation.start(({ finished }) => {
+        if (finished && isMounted) runCycle();
+      });
+    };
+
+    runCycle();
+
+    return () => {
+      isMounted = false;
+      animation?.stop();
+    };
+  }, [clock]);
+
+  return (
+    <View style={styles.titleRow}>
+      {letters.map((letter, i) => (
+        <Animated.Text
+          key={i}
+          style={[
+            styles.headerTitle,
+            { transform: [{ translateY: letterInterpolations[i] }] },
+            i < letters.length - 1 && { marginRight: -0.5 },
+          ]}
+        >
+          {letter}
+        </Animated.Text>
+      ))}
+    </View>
   );
 }
 
